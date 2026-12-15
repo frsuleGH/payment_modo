@@ -11,6 +11,9 @@
         "data/payment_method_data.xml",
         "data/payment_provider_data.xml",
     ],
+    "demo": [
+        "demo/payment_provider_demo.xml",
+    ],
     "post_init_hook": "post_init_hook",
     "uninstall_hook": "uninstall_hook",
     "author": "Francisco Sulé, Plugberry",
