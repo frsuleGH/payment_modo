@@ -48,9 +48,20 @@ El cierre confiable del pago es el webhook de MODO, no el retorno del navegador.
 * Configurar ``web.base.url`` con una URL **pública y con HTTPS**. El módulo envía en cada payment request
   la URL ``<web.base.url>/payment/modo/webhook``.
 * Si ``web.base.url`` no es pública (``localhost``, IP privada, dominios ``.local``), MODO rechazaría
-  el request; en ese caso el módulo omite el webhook y el estado se actualiza solo cuando el comprador vuelve
-  al sitio. Para pruebas en local se puede usar un túnel (ngrok, cloudflared).
-* El webhook se responde con HTTP 200; una firma inválida responde 403.
+  el request. En **Modo de prueba** el módulo omite el webhook y el estado se actualiza cuando el comprador
+  vuelve al sitio (en ese caso MODO usa el webhook configurado en la tienda). Con el proveedor **Habilitado**
+  los cobros se bloquean hasta configurar una URL pública con HTTPS.
+* Para pruebas en local se puede usar un túnel (ngrok, cloudflared).
+* El webhook se responde con HTTP 200; una firma inválida responde 403. Un aviso solo se acepta si trae
+  el id de la orden de pago guardado al crearla; para estados finales el resultado se confirma con una
+  consulta a MODO. Si esa consulta falla, responde 503 para que MODO reintente.
+
+Copias de la base de datos
+~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Al duplicar o neutralizar una base, el proveedor MODO se deshabilita y se borran credenciales,
+token y claves cacheadas. El token y las claves de MODO se descartan solos si cambian el estado,
+el usuario o el processor code.
 
 Cuotas por categoría de producto
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

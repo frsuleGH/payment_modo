@@ -60,9 +60,9 @@ Configuración del proveedor
      por pago (Decidir y Line: $30, IPG: $0,01, Getnet: $400).
    * **Processor code**: el código de configuración del gateway informado por MODO (por ejemplo ``P1019``
      para Decidir en test).
-   * **Condición de cuotas (cc_code)**: cuotas que verá el comprador. Es el código de cuota del adquirente
-     más ``CSI`` (sin interés) o ``CCI`` (con interés); varias opciones se encadenan con guion.
-     Ejemplos: ``1CSI``, ``3CSI-6CSI-9CSI-12CSI``.
+   * **Condición de cuotas**: selector con las condiciones más comunes (código de cuota más ``CSI``,
+     sin interés, o ``CCI``, con interés). Para otras combinaciones elegir *Otro (personalizado)*
+     y escribir el ``cc_code``, encadenando opciones con guion (ejemplo: ``3CSI-6CSI-9CSI-12CSI``).
 #. Presionar **Verificar credenciales**. Debe informar que son correctas.
 #. Elegir el estado:
 
@@ -87,9 +87,20 @@ El cierre confiable del pago es el webhook de MODO, no el retorno del navegador.
 * Configurar ``web.base.url`` con una URL **pública y con HTTPS**. El módulo envía en cada payment request
   la URL ``<web.base.url>/payment/modo/webhook``.
 * Si ``web.base.url`` no es pública (``localhost``, IP privada, dominios ``.local``), MODO rechazaría
-  el request; en ese caso el módulo omite el webhook y el estado se actualiza solo cuando el comprador vuelve
-  al sitio. Para pruebas en local se puede usar un túnel (ngrok, cloudflared).
-* El webhook se responde con HTTP 200; una firma inválida responde 403.
+  el request. En **Modo de prueba** el módulo omite el webhook y el estado se actualiza cuando el comprador
+  vuelve al sitio (en ese caso MODO usa el webhook configurado en la tienda). Con el proveedor **Habilitado**
+  los cobros se bloquean hasta configurar una URL pública con HTTPS.
+* Para pruebas en local se puede usar un túnel (ngrok, cloudflared).
+* El webhook se responde con HTTP 200; una firma inválida responde 403. Un aviso solo se acepta si trae
+  el id de la orden de pago guardado al crearla; para estados finales el resultado se confirma con una
+  consulta a MODO. Si esa consulta falla, responde 503 para que MODO reintente.
+
+Copias de la base de datos
+~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Al duplicar o neutralizar una base, el proveedor MODO se deshabilita y se borran credenciales,
+token y claves cacheadas. El token y las claves de MODO se descartan solos si cambian el estado,
+el usuario o el processor code.
 
 Cuotas por categoría de producto
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -132,8 +143,8 @@ Pendientes / limitaciones conocidas
 * Confirmar con un webhook real de MODO el payload completo; la documentación no detalla sus campos
   y la búsqueda de la transacción asume ``external_intention_id``, ``message`` o el ``id`` de la payment request.
 * La documentación de MODO es inconsistente entre ``ACCEPTED`` y ``APPROVED``; ambos se tratan como aprobado.
-* El monto no se valida contra la respuesta de MODO, porque informa el monto de las cuotas,
-  que puede incluir interés.
+* La validación del monto cobrado asume que, con planes ``CCI``, el monto informado por MODO es
+  mayor o igual al del pedido (incluye el interés); falta confirmarlo con un pago real en cuotas con interés.
 * No se envían ``customer`` ni ``items`` en la payment request (son opcionales).
 * Cron de reconciliación que consulte ``GET /data`` para las transacciones pendientes.
 * Retorno con aviso de reintento también para el portal (facturas, presupuestos y links de pago).
