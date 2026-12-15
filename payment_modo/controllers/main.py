@@ -43,16 +43,7 @@ class ModoController(http.Controller):
         """
         body = request.get_json_data()
         _logger.info("Notificación recibida de MODO:\n%s", pprint.pformat(body))
-        tx_model = request.env["payment.transaction"].sudo()
-        tx_sudo = tx_model._search_by_reference("modo", body)
-        if not tx_sudo and body.get("id"):  # Fallback: id de la payment request.
-            tx_sudo = tx_model.search(
-                [
-                    ("provider_code", "=", "modo"),
-                    ("provider_reference", "=", body["id"]),
-                ],
-                limit=1,
-            )
+        tx_sudo = self._modo_find_webhook_transaction(body)
         if not tx_sudo:
             return ""
         if not tx_sudo.provider_id._modo_verify_webhook(body):
@@ -62,6 +53,37 @@ class ModoController(http.Controller):
         payment_data["reference"] = tx_sudo.reference
         tx_sudo._process("modo", payment_data)
         return ""
+
+    @staticmethod
+    def _modo_find_webhook_transaction(body):
+        """Return the transaction of the payment request the webhook is about, or nothing.
+
+        The webhook is bound to a payment request this database created: its `id` must be the
+        `provider_reference` of the transaction, and its `external_intention_id`, when present,
+        must carry this database prefix. A payment made from another database (a train or test
+        copy, or another integrator with the shared test credentials) never matches.
+        """
+        payment_request_id = body.get("id")
+        # Only a plain string: the ORM turns '=' with a list into 'in'.
+        if not payment_request_id or not isinstance(payment_request_id, str):
+            return None
+        tx_sudo = (
+            request.env["payment.transaction"]
+            .sudo()
+            .search(
+                [
+                    ("provider_code", "=", "modo"),
+                    ("provider_reference", "=", payment_request_id),
+                    ("operation", "!=", "refund"),
+                ],
+                limit=1,
+            )
+        )
+        external_id = body.get("external_intention_id")
+        if tx_sudo and external_id and external_id != tx_sudo._modo_get_external_id(tx_sudo.reference):
+            _logger.warning("Webhook de MODO de otra base para la payment request %s", payment_request_id)
+            return None
+        return tx_sudo
 
     @staticmethod
     def _sync_from_api(reference):

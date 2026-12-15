@@ -56,7 +56,8 @@ DESCRIPTION_MAX_LENGTH = 100
 # La doc es inconsistente entre ACCEPTED y APPROVED: se tratan ambos como aprobado.
 TRANSACTION_STATUS_MAPPING = {
     "pending": ("CREATED", "SCANNED", "PROCESSING"),
-    "done": ("ACCEPTED", "APPROVED", "REFUNDED", "PARTIAL_REFUND"),
+    "done": ("ACCEPTED", "APPROVED"),
+    "refunded": ("REFUNDED", "PARTIAL_REFUND"),
     "error": ("REJECTED",),
 }
 

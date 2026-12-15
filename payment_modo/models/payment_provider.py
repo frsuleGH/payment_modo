@@ -122,6 +122,28 @@ class PaymentProvider(models.Model):
             if not custom or " " in custom:
                 raise ValidationError(_("Ingresá el cc_code personalizado (sin espacios), por ejemplo 3CSI-6CSI."))
 
+    # === CRUD METHODS === #
+
+    def write(self, vals):
+        """Override to drop the cached token and signing keys when the environment may change.
+
+        Preprod and production have different keys: the ones cached in test mode must never
+        verify a webhook once the provider is enabled, and the other way around.
+        """
+        if "state" in vals:
+            changed = self.filtered(lambda p: p.code == "modo" and p.state != vals["state"])
+            res = super().write(vals)
+            changed.sudo().write(
+                {
+                    "modo_access_token": False,
+                    "modo_access_token_expiry": False,
+                    "modo_jwks": False,
+                    "modo_jwks_date": False,
+                }
+            )
+            return res
+        return super().write(vals)
+
     # === ACTIONS === #
 
     def _get_reset_values(self):
