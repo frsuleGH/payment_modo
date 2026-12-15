@@ -22,6 +22,15 @@
                             class="btn-secondary" colspan="2" groups="base.group_system"/>
                 </group>
             </group>
+            <group name="provider_credentials" position="before">
+                <field name="modo_base_url_is_public" invisible="1"/>
+                <div class="alert alert-warning" role="alert"
+                     invisible="code != 'modo' or modo_base_url_is_public or state == 'disabled'">
+                    La URL base del sitio (web.base.url) no es pública. En <b>Modo de prueba</b> MODO
+                    usará el webhook configurado en la tienda; en <b>Habilitado</b> los cobros se
+                    bloquean hasta configurar una URL pública con HTTPS.
+                </div>
+            </group>
         </field>
     </record>
 

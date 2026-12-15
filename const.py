@@ -60,6 +60,16 @@ TRANSACTION_STATUS_MAPPING = {
     'error': ('REJECTED',),
 }
 
+# Estados finales: solo estos pueden confirmar o rechazar un pedido y se verifican contra MODO.
+FINAL_STATUSES = (
+    TRANSACTION_STATUS_MAPPING['done'] + TRANSACTION_STATUS_MAPPING['error']
+)
+# Estados de aprobación original (los de devolución no se validan contra el monto del pedido).
+APPROVED_STATUSES = ('ACCEPTED', 'APPROVED')
+
+# Cambios en estos campos invalidan el token y las JWKS cacheados.
+CACHE_DEPENDENCIES = {'state', 'modo_username', 'modo_password', 'modo_processor_code'}
+
 # El token dura una semana; se renueva con un día de margen (límite: 10 pedidos cada 10 min).
 TOKEN_RENEWAL_MARGIN_DAYS = 1
 # Mínimo de segundos entre dos descargas de JWKS (evita abuso con `kid` inexistentes).

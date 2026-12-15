@@ -1,3 +1,4 @@
+import hashlib
 import json
 from datetime import timedelta
 
@@ -67,6 +68,9 @@ class PaymentProvider(models.Model):
     # JWKS cacheadas para verificar la firma de los webhooks.
     modo_jwks = fields.Text(copy=False, groups='base.group_system')
     modo_jwks_date = fields.Datetime(copy=False, groups='base.group_system')
+    # Ambiente/credenciales con los que se generó la caché; si cambian, la caché se descarta.
+    modo_cache_key = fields.Char(copy=False, groups='base.group_system')
+    modo_base_url_is_public = fields.Boolean(compute='_compute_modo_base_url_is_public')
 
     # === COMPUTE METHODS === #
 
@@ -84,6 +88,10 @@ class PaymentProvider(models.Model):
                 provider.modo_cc_code = (provider.modo_cc_code_custom or '').strip().upper()
             else:
                 provider.modo_cc_code = provider.modo_cc_code_preset or False
+
+    def _compute_modo_base_url_is_public(self):
+        for provider in self:
+            provider.modo_base_url_is_public = utils.is_public_url(provider.get_base_url())
 
     def _get_supported_currencies(self):
         """Override of `payment` to return only ARS."""
@@ -114,6 +122,35 @@ class PaymentProvider(models.Model):
                     "Ingresá el cc_code personalizado (sin espacios), por ejemplo 3CSI-6CSI."
                 ))
 
+    # === CRUD METHODS === #
+
+    def write(self, vals):
+        """Override to drop the cached token and JWKS when the environment or credentials change."""
+        if const.CACHE_DEPENDENCIES & vals.keys():
+            vals = {**vals, **self._modo_cache_reset_values()}
+        return super().write(vals)
+
+    @staticmethod
+    def _modo_cache_reset_values():
+        return {
+            'modo_access_token': False, 'modo_access_token_expiry': False,
+            'modo_jwks': False, 'modo_jwks_date': False, 'modo_cache_key': False,
+        }
+
+    def _modo_get_cache_key(self):
+        self.ensure_one()
+        raw = '|'.join([
+            self._modo_get_environment(), self.modo_username or '', self.modo_processor_code or '',
+        ])
+        return hashlib.sha256(raw.encode()).hexdigest()
+
+    def _modo_check_cache(self):
+        """Discard the cached token and JWKS if they belong to another environment/credentials."""
+        self.ensure_one()
+        key = self._modo_get_cache_key()
+        if self.modo_cache_key != key:
+            self.sudo().write({**self._modo_cache_reset_values(), 'modo_cache_key': key})
+
     # === ACTIONS === #
 
     def _get_reset_values(self):
@@ -127,6 +164,7 @@ class PaymentProvider(models.Model):
             'modo_access_token_expiry': None,
             'modo_jwks': None,
             'modo_jwks_date': None,
+            'modo_cache_key': None,
         }
 
     def action_modo_check_credentials(self):
@@ -175,6 +213,7 @@ class PaymentProvider(models.Model):
         :raise ValidationError: If the token can not be fetched.
         """
         self.ensure_one()
+        self._modo_check_cache()
         if (
             not force
             and self.modo_access_token
@@ -203,6 +242,7 @@ class PaymentProvider(models.Model):
         The download is rate limited so that webhooks with a forged `kid` can't trigger requests.
         """
         self.ensure_one()
+        self._modo_check_cache()
         jwks = json.loads(self.modo_jwks) if self.modo_jwks else None
         known = jwks and (kid is None or any(k.get('kid') == kid for k in jwks.get('keys', [])))
         if known:

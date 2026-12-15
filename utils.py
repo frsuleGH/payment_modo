@@ -1,6 +1,8 @@
 """Verificación de firmas JWS (Flat JSON Serialization, RFC 7515 §7.2.2) de los webhooks de MODO."""
 import base64
+import ipaddress
 import json
+from urllib.parse import urlparse
 
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import hashes
@@ -67,3 +69,18 @@ def verify_jws(jws, jwks):
         except (InvalidSignature, TypeError):
             continue
     raise ValueError("Invalid signature")
+
+
+def is_public_url(url):
+    """Whether `url` is an http(s) URL pointing to a publicly reachable host."""
+    parsed = urlparse(url or '')
+    host = (parsed.hostname or '').lower()
+    if parsed.scheme not in ('http', 'https') or not host:
+        return False
+    if host == 'localhost' or host.endswith(('.localhost', '.local', '.internal', '.lan')):
+        return False
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        return '.' in host  # Nombre de dominio.
+    return ip.is_global

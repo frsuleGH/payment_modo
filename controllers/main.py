@@ -1,6 +1,6 @@
 import pprint
 
-from werkzeug.exceptions import Forbidden
+from werkzeug.exceptions import Forbidden, ServiceUnavailable
 
 from odoo import http
 from odoo.exceptions import ValidationError
@@ -40,25 +40,39 @@ class ModoController(http.Controller):
     def modo_webhook(self, **_kwargs):
         """Procesa la notificación firmada (JWS) de MODO.
 
+        El aviso solo dispara la verificación: se acepta si la firma es válida y trae el id de la
+        orden de pago guardado al crearla; para estados finales el resultado sale de una consulta
+        a `GET /data` hecha con las credenciales de esta base, no del cuerpo del aviso.
+
         MODO reintenta solo ante respuestas 5xx; una firma inválida responde 403 (sin reintento).
         :return: String vacío (HTTP 200) para confirmar la recepción.
         """
         body = request.get_json_data()
         _logger.info("Notificación recibida de MODO:\n%s", pprint.pformat(body))
-        tx_model = request.env['payment.transaction'].sudo()
-        tx_sudo = tx_model._search_by_reference('modo', body)
-        if not tx_sudo and body.get('id'):  # Fallback: id de la payment request.
-            tx_sudo = tx_model.search([
-                ('provider_code', '=', 'modo'), ('provider_reference', '=', body['id']),
-            ], limit=1)
-        if not tx_sudo:
+        tx_sudo = request.env['payment.transaction'].sudo()._search_by_reference('modo', body)
+        if not tx_sudo or not tx_sudo.provider_reference or body.get('id') != tx_sudo.provider_reference:
+            _logger.warning(
+                "Webhook de MODO ignorado: no corresponde a ninguna transacción de esta base "
+                "(id %s).", body.get('id'),
+            )
             return ''
         if not tx_sudo.provider_id._modo_verify_webhook(body):
             _logger.warning("Webhook de MODO con firma inválida para %s", tx_sudo.reference)
             raise Forbidden()
-        payment_data = {k: v for k, v in body.items() if k != 'signature'}
-        payment_data['reference'] = tx_sudo.reference
-        tx_sudo._process('modo', payment_data)
+
+        status = (body.get('status') or '').upper()
+        if status in const.FINAL_STATUSES:
+            try:
+                payment_data = tx_sudo._modo_fetch_payment_data()
+            except ValidationError as error:
+                _logger.error("No se pudo verificar el pago %s en MODO", tx_sudo.reference)
+                raise ServiceUnavailable from error  # MODO reintenta ante 5xx.
+            if payment_data:
+                tx_sudo._process('modo', payment_data)
+        else:  # Estado intermedio: no puede confirmar un pedido.
+            tx_sudo._process('modo', {
+                'reference': tx_sudo.reference, 'id': tx_sudo.provider_reference, 'status': status,
+            })
         return ''
 
     @staticmethod
@@ -72,14 +86,11 @@ class ModoController(http.Controller):
         if not tx_sudo or not tx_sudo.provider_reference:
             return tx_sudo or None
         try:
-            data = tx_sudo._send_api_request(
-                'GET', f'/v2/payment-requests/{tx_sudo.provider_reference}/data',
-            )
+            payment_data = tx_sudo._modo_fetch_payment_data()
         except ValidationError:
             # Solo se consultan pagos aprobados/rechazados/devueltos: si no hay datos, el cierre
             # llegará por webhook.
             return tx_sudo
-        tx_sudo._process('modo', dict(
-            data, reference=tx_sudo.reference, id=tx_sudo.provider_reference,
-        ))
+        if payment_data:
+            tx_sudo._process('modo', payment_data)
         return tx_sudo
