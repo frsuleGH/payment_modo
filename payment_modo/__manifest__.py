@@ -15,5 +15,5 @@
     "uninstall_hook": "uninstall_hook",
     "author": "Francisco Sulé, Plugberry",
     "license": "LGPL-3",
-    "installable": True,
+    "installable": False,
 }
