@@ -5,8 +5,8 @@ import odoo.addons.payment as payment  # Prevent circular import error with paym
 
 
 def post_init_hook(env):
-    payment.setup_provider(env, 'modo')
+    payment.setup_provider(env, "modo")
 
 
 def uninstall_hook(env):
-    payment.reset_payment_provider(env, 'modo')
+    payment.reset_payment_provider(env, "modo")

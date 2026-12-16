@@ -1,0 +1,14 @@
+# Do NOT update manually; changes here will be overwritten by Copier
+_commit: 0640139
+_src_path: https://github.com/ingadhoc/addons-repo-template.git
+description: ''
+gitignore_extra: []
+is_private: false
+name: MODO payment integration with Odoo
+odoo_version: 19.0
+org: plugberry
+pre_commit: true
+pre_commit_ignore: []
+repo_type: odoo
+slug: modo
+

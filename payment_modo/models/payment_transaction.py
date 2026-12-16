@@ -1,19 +1,22 @@
 import ipaddress
-from urllib.parse import quote as url_quote, urlparse
+from urllib.parse import (
+    quote as url_quote,
+    urlparse,
+)
 
 from odoo import _, api, models
+from odoo.addons.payment.logging import get_payment_logger
 from odoo.exceptions import ValidationError
 from odoo.tools import float_round
 from odoo.tools.urls import urljoin
 
-from odoo.addons.payment.logging import get_payment_logger
-from odoo.addons.payment_modo import const
+from .. import const
 
 _logger = get_payment_logger(__name__)
 
 
 class PaymentTransaction(models.Model):
-    _inherit = 'payment.transaction'
+    _inherit = "payment.transaction"
 
     # === RENDERING === #
 
@@ -23,45 +26,45 @@ class PaymentTransaction(models.Model):
         Crea la payment request desde el backend y devuelve los datos para redirigir al comprador
         al Site de pagos de MODO (`id`, `callbackSuccess`, `callback`).
         """
-        if self.provider_code != 'modo':
+        if self.provider_code != "modo":
             return super()._get_specific_rendering_values(processing_values)
 
         min_amount = const.MIN_AMOUNT_BY_GATEWAY.get(self.provider_id.modo_gateway, 0.0)
         if self.amount < min_amount:
-            self._set_error(_(
-                "El monto mínimo para pagar con MODO es $ %(min)s.", min=f"{min_amount:.2f}"
-            ))
+            self._set_error(_("El monto mínimo para pagar con MODO es $ %(min)s.", min=f"{min_amount:.2f}"))
             return {}
 
         try:
             response = self._send_api_request(
-                'POST', '/v2/payment-requests/', json=self._modo_prepare_payment_request_payload(),
+                "POST",
+                "/v2/payment-requests/",
+                json=self._modo_prepare_payment_request_payload(),
             )
         except ValidationError as error:
             self._set_error(str(error))
             return {}
 
         # El id es de un solo uso: cada transacción (intento) genera uno nuevo.
-        self.provider_reference = response['id']
+        self.provider_reference = response["id"]
         base_url = self.provider_id.get_base_url()
         ref = url_quote(self.reference)
         return {
-            'api_url': self.provider_id._modo_get_site_url(),
-            'url_params': {
-                'id': response['id'],
-                'callbackSuccess': urljoin(base_url, f'{const.RETURN_SUCCESS_ROUTE}?ref={ref}'),
-                'callback': urljoin(base_url, f'{const.RETURN_ERROR_ROUTE}?ref={ref}'),
+            "api_url": self.provider_id._modo_get_site_url(),
+            "url_params": {
+                "id": response["id"],
+                "callbackSuccess": urljoin(base_url, f"{const.RETURN_SUCCESS_ROUTE}?ref={ref}"),
+                "callback": urljoin(base_url, f"{const.RETURN_ERROR_ROUTE}?ref={ref}"),
             },
         }
 
     @api.model
     def _modo_get_external_prefix(self):
-        uuid = self.env['ir.config_parameter'].sudo().get_param('database.uuid') or ''
-        return uuid.replace('-', '')[:8]
+        uuid = self.env["ir.config_parameter"].sudo().get_param("database.uuid") or ""
+        return uuid.replace("-", "")[:8]
 
     @api.model
     def _modo_get_external_id(self, reference):
-        return f'{self._modo_get_external_prefix()}-{reference}'
+        return f"{self._modo_get_external_prefix()}-{reference}"
 
     def _modo_get_cc_code(self):
         """Return the `cc_code` of the payment request.
@@ -79,50 +82,48 @@ class PaymentTransaction(models.Model):
         """
         self.ensure_one()
         base_url = self.provider_id.get_base_url()
-        description = (_("Pedido %s", self.reference))[:const.DESCRIPTION_MAX_LENGTH]
+        description = (_("Pedido %s", self.reference))[: const.DESCRIPTION_MAX_LENGTH]
         payload = {
-            'description': description,
-            'amount': float_round(self.amount, 2),
-            'currency': 'ARS',
-            'cc_code': self._modo_get_cc_code(),
-            'processor_code': self.provider_id.modo_processor_code,
+            "description": description,
+            "amount": float_round(self.amount, 2),
+            "currency": "ARS",
+            "cc_code": self._modo_get_cc_code(),
+            "processor_code": self.provider_id.modo_processor_code,
             # Único por payment request. MODO exige unicidad por (processor_code,
             # external_intention_id) y las credenciales de test son compartidas, así que se
             # prefija con un identificador de esta base de datos para evitar colisiones.
-            'external_intention_id': self._modo_get_external_id(self.reference),
+            "external_intention_id": self._modo_get_external_id(self.reference),
             # Viaja por todos los estados hasta el webhook.
-            'message': self.reference,
+            "message": self.reference,
         }
         # MODO rechaza webhooks que no apunten a un destino público (ej. localhost). En ese caso
         # se omite y MODO usa el webhook configurado en la tienda; el estado se consulta al volver.
         if self._modo_is_public_url(base_url):
-            payload['webhook_notification'] = urljoin(base_url, const.WEBHOOK_ROUTE)
+            payload["webhook_notification"] = urljoin(base_url, const.WEBHOOK_ROUTE)
         else:
-            _logger.warning(
-                "web.base.url (%s) no es pública: no se envía webhook_notification a MODO.", base_url
-            )
+            _logger.warning("web.base.url (%s) no es pública: no se envía webhook_notification a MODO.", base_url)
         return payload
 
     @staticmethod
     def _modo_is_public_url(url):
         """Whether `url` is an http(s) URL pointing to a publicly reachable host."""
-        parsed = urlparse(url or '')
-        host = (parsed.hostname or '').lower()
-        if parsed.scheme not in ('http', 'https') or not host:
+        parsed = urlparse(url or "")
+        host = (parsed.hostname or "").lower()
+        if parsed.scheme not in ("http", "https") or not host:
             return False
-        if host == 'localhost' or host.endswith(('.localhost', '.local', '.internal', '.lan')):
+        if host == "localhost" or host.endswith((".localhost", ".local", ".internal", ".lan")):
             return False
         try:
             ip = ipaddress.ip_address(host)
         except ValueError:
-            return '.' in host  # Nombre de dominio.
+            return "." in host  # Nombre de dominio.
         return ip.is_global
 
     # === REFUNDS === #
 
     def _send_refund_request(self):
         """Override of `payment` to send a refund request to MODO (siempre por la API de MODO)."""
-        if self.provider_code != 'modo':
+        if self.provider_code != "modo":
             return super()._send_refund_request()
 
         source = self.source_transaction_id
@@ -130,28 +131,32 @@ class PaymentTransaction(models.Model):
         payload = {}
         # Sin `amount` es devolución total (necesario en pagos con cuenta bancaria de Payway).
         if source.currency_id.compare_amounts(amount, source.amount) != 0:
-            payload['amount'] = amount
+            payload["amount"] = amount
         self._send_api_request(
-            'POST', f'/v2/payment-requests/{source.provider_reference}/refund',
+            "POST",
+            f"/v2/payment-requests/{source.provider_reference}/refund",
             json=payload,
         )
-        self._process('modo', {
-            'reference': self.reference,
-            'id': source.provider_reference,
-            'status': 'ACCEPTED',
-        })
+        self._process(
+            "modo",
+            {
+                "reference": self.reference,
+                "id": source.provider_reference,
+                "status": "ACCEPTED",
+            },
+        )
 
     # === PROCESSING === #
 
     @api.model
     def _extract_reference(self, provider_code, payment_data):
         """Override of `payment` to extract the reference from the payment data."""
-        if provider_code != 'modo':
+        if provider_code != "modo":
             return super()._extract_reference(provider_code, payment_data)
-        reference = payment_data.get('reference') or payment_data.get('message')
-        if not reference and (external_id := payment_data.get('external_intention_id')):
-            prefix = f'{self._modo_get_external_prefix()}-'
-            reference = external_id[len(prefix):] if external_id.startswith(prefix) else external_id
+        reference = payment_data.get("reference") or payment_data.get("message")
+        if not reference and (external_id := payment_data.get("external_intention_id")):
+            prefix = f"{self._modo_get_external_prefix()}-"
+            reference = external_id[len(prefix) :] if external_id.startswith(prefix) else external_id
         return reference
 
     def _extract_amount_data(self, payment_data):
@@ -161,36 +166,38 @@ class PaymentTransaction(models.Model):
         de las cuotas (que puede incluir interés en planes CCI). El monto lo fija Odoo al crear la
         payment request y el pago solo se acepta tras verificar la firma / consultar a MODO.
         """
-        if self.provider_code != 'modo':
+        if self.provider_code != "modo":
             return super()._extract_amount_data(payment_data)
         return None
 
     def _apply_updates(self, payment_data):
         """Override of `payment` to update the transaction based on the payment data."""
-        if self.provider_code != 'modo':
+        if self.provider_code != "modo":
             return super()._apply_updates(payment_data)
 
-        if payment_data.get('id') and self.operation != 'refund':
-            self.provider_reference = payment_data['id']
+        if payment_data.get("id") and self.operation != "refund":
+            self.provider_reference = payment_data["id"]
 
-        status = (payment_data.get('status') or '').upper()
+        status = (payment_data.get("status") or "").upper()
         if not status:
             self._set_error(_("Se recibieron datos sin estado."))
             return
 
-        if self.state == 'done' and self.operation != 'refund':
+        if self.state == "done" and self.operation != "refund":
             return  # Idempotencia ante reintentos de webhook / retornos duplicados.
 
-        if status in const.TRANSACTION_STATUS_MAPPING['pending']:
+        if status in const.TRANSACTION_STATUS_MAPPING["pending"]:
             self._set_pending()
-        elif status in const.TRANSACTION_STATUS_MAPPING['done']:
+        elif status in const.TRANSACTION_STATUS_MAPPING["done"]:
             self._set_done()
-        elif status in const.TRANSACTION_STATUS_MAPPING['error']:
-            error = (payment_data.get('transaction_data') or {}).get('operation_error') or {}
-            code = error.get('original_error_code')
+        elif status in const.TRANSACTION_STATUS_MAPPING["error"]:
+            error = (payment_data.get("transaction_data") or {}).get("operation_error") or {}
+            code = error.get("original_error_code")
             _logger.warning(
                 "Transacción %s rechazada por MODO: %s (%s).",
-                self.reference, error.get('original_error'), code,
+                self.reference,
+                error.get("original_error"),
+                code,
             )
             self._set_error(str(const.DEFAULT_ERROR_MESSAGE))
         else:
