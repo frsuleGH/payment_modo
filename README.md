@@ -1,4 +1,4 @@
-[![Coverage Status](https://coveralls.io/repos/plugberry/modo/badge.png?branch=19.0)](https://coveralls.io/r/plugberry/modo?branch=19.0)
+[![Coverage Status](https://coveralls.io/repos/plugberry/modo/badge.png?branch=20.0)](https://coveralls.io/r/plugberry/modo?branch=20.0)
 [![Code Climate](https://codeclimate.com/github/plugberry/modo/badges/gpa.svg)](https://codeclimate.com/github/plugberry/modo)
 
 # MODO payment integration with Odoo
