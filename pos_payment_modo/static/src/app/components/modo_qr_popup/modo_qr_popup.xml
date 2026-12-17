@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates id="template" xml:space="preserve">
+    <t t-name="pos_payment_modo.ModoQrPopup">
+        <Dialog title.translate="Pagar con MODO" size="'md'" bodyClass="'d-flex flex-column align-items-center text-center'">
+            <p class="mb-2">Escaneá el código con MODO o con la app de tu banco</p>
+            <img class="w-75 pb-2" t-att-src="props.qrImage" alt="Código QR de MODO"/>
+            <div class="fs-3 fw-bold" t-esc="props.formattedAmount"/>
+            <div t-if="props.orderName" class="text-muted" t-esc="props.orderName"/>
+            <div class="text-muted mt-2">
+                <i class="fa fa-circle-o-notch fa-spin me-1"/>Esperando la confirmación del pago…
+            </div>
+            <t t-set-slot="footer">
+                <button class="btn btn-secondary btn-lg" t-on-click="props.onCancel">Cancelar cobro</button>
+            </t>
+        </Dialog>
+    </t>
+</templates>
