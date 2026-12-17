@@ -132,17 +132,22 @@ class PaymentTransaction(models.Model):
         # Sin `amount` es devolución total (necesario en pagos con cuenta bancaria de Payway).
         if source.currency_id.compare_amounts(amount, source.amount) != 0:
             payload["amount"] = amount
-        self._send_api_request(
+        response = self._send_api_request(
             "POST",
             f"/v2/payment-requests/{source.provider_reference}/refund",
             json=payload,
         )
+        status = (response or {}).get("status") if isinstance(response, dict) else None
+        if not status:
+            _logger.warning("MODO no informó el estado de la devolución %s: queda pendiente.", self.reference)
+            self._set_pending()
+            return
         self._process(
             "modo",
             {
                 "reference": self.reference,
                 "id": source.provider_reference,
-                "status": "ACCEPTED",
+                "status": status,
             },
         )
 
@@ -153,10 +158,13 @@ class PaymentTransaction(models.Model):
         """Override of `payment` to extract the reference from the payment data."""
         if provider_code != "modo":
             return super()._extract_reference(provider_code, payment_data)
-        reference = payment_data.get("reference") or payment_data.get("message")
+        # Never trust `message`: it carries the bare order reference, which is the same in a
+        # duplicated database (train/test) and is not bound to the payment request.
+        reference = payment_data.get("reference")
         if not reference and (external_id := payment_data.get("external_intention_id")):
             prefix = f"{self._modo_get_external_prefix()}-"
-            reference = external_id[len(prefix) :] if external_id.startswith(prefix) else external_id
+            if external_id.startswith(prefix):
+                reference = external_id[len(prefix) :]
         return reference
 
     def _extract_amount_data(self, payment_data):
@@ -190,6 +198,12 @@ class PaymentTransaction(models.Model):
             self._set_pending()
         elif status in const.TRANSACTION_STATUS_MAPPING["done"]:
             self._set_done()
+        elif status in const.TRANSACTION_STATUS_MAPPING["refunded"]:
+            if self.operation == "refund":
+                self._set_done()
+            else:
+                # A refunded payment request never confirms a payment that is not done.
+                _logger.warning("Estado %s ignorado para la transacción %s sin confirmar.", status, self.reference)
         elif status in const.TRANSACTION_STATUS_MAPPING["error"]:
             error = (payment_data.get("transaction_data") or {}).get("operation_error") or {}
             code = error.get("original_error_code")

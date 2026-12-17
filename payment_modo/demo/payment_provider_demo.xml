@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo noupdate="1">
+
+    <!-- Generic MODO preprod credentials, published in MODO's public docs:
+         https://merchants.modo.com.ar/docs/384027d2-6a91-436d-9151-add574d58af6 -->
+    <record id="payment_provider_modo" model="payment.provider">
+        <field name="modo_username">PLAYDIGITAL SA-318979-preprod</field>
+        <field name="modo_password">318979-P75V/QLKfVKX</field>
+        <field name="modo_merchant_name">Tienda Demo</field>
+        <field name="modo_gateway">decidir</field>
+        <field name="modo_processor_code">P1019</field>
+        <field name="modo_cc_code_preset">1CSI</field>
+        <field name="state">test</field>
+        <field name="is_published" eval="True"/>
+    </record>
+
+</odoo>
