@@ -13,7 +13,7 @@
             "pos_payment_modo/static/src/**/*",
         ],
     },
-    "author": "Francisco Sulé",
+    "author": "Francisco Sulé, Plugberry",
     "license": "LGPL-3",
     "installable": True,
 }

@@ -2,10 +2,11 @@ import logging
 import pprint
 
 from odoo import http
-from odoo.addons.pos_payment_modo.models.pos_modo_request import FINAL_STATUSES
 from odoo.exceptions import ValidationError
 from odoo.http import request
 from werkzeug.exceptions import Forbidden, ServiceUnavailable
+
+from ..models.pos_modo_request import FINAL_STATUSES
 
 _logger = logging.getLogger(__name__)
 
