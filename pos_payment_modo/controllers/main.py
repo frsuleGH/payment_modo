@@ -20,7 +20,10 @@ class PosModoController(http.Controller):
         by this database and its signature is valid; the result of final states is read from
         `GET /data`, never from the body. The POS devices are told to refresh.
         """
-        body = request.get_json_data()
+        try:
+            body = request.get_json_data()
+        except ValueError:  # not JSON
+            return ""
         if not isinstance(body, dict):
             return ""
         _logger.info("Notificación POS de MODO:\n%s", pprint.pformat(body))
@@ -31,7 +34,7 @@ class PosModoController(http.Controller):
                 [("request_id", "=", body.get("id"))],
                 limit=1,
             )
-            if body.get("id")
+            if body.get("id") and isinstance(body["id"], str)
             else request.env["pos.modo.request"]
         )
         if not modo_request:

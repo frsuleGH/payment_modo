@@ -10,6 +10,8 @@ _logger = logging.getLogger(__name__)
 
 WEBHOOK_ROUTE = "/pos_payment_modo/webhook"
 DESCRIPTION_MAX_LENGTH = 80
+ORDER_UUID_MAX_LENGTH = 64
+MAX_AMOUNT = 100_000_000
 
 
 class PosPaymentMethod(models.Model):
@@ -44,8 +46,8 @@ class PosPaymentMethod(models.Model):
         if not provider or provider.code != "modo":
             raise UserError(_("El método de pago no tiene un proveedor MODO configurado."))
         self._modo_check_currency(config)
-        amount = float_round(float(amount), precision_digits=2)
-        if amount <= 0 or not order_uuid:
+        amount = self._modo_check_amount(amount)
+        if not isinstance(order_uuid, str) or not 0 < len(order_uuid) <= ORDER_UUID_MAX_LENGTH:
             raise UserError(_("Monto o pedido inválido."))
 
         webhook_url = self._modo_get_webhook_url(provider)
@@ -132,11 +134,25 @@ class PosPaymentMethod(models.Model):
         return session.config_id
 
     @api.model
+    def _modo_check_amount(self, amount):
+        """Validate an amount coming from the client (it is untrusted): a finite number in (0, MAX]."""
+        if isinstance(amount, bool) or not isinstance(amount, int | float):
+            raise UserError(_("Monto o pedido inválido."))
+        if not 0 < amount <= MAX_AMOUNT:  # also rejects NaN and infinity
+            raise UserError(_("Monto o pedido inválido."))
+        amount = float_round(float(amount), precision_digits=2)
+        if amount <= 0:
+            raise UserError(_("Monto o pedido inválido."))
+        return amount
+
+    @api.model
     def _modo_check_currency(self, config):
         if config.currency_id.name != "ARS":
             raise UserError(_("MODO solo permite cobrar en pesos argentinos (ARS)."))
 
     def _modo_get_request(self, request_id):
+        if not isinstance(request_id, str):
+            raise AccessError(_("Cobro de MODO inexistente."))
         request = (
             self.env["pos.modo.request"]
             .sudo()
