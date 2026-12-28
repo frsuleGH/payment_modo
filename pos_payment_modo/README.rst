@@ -54,6 +54,24 @@ Pasos
 #. Con el proveedor en *Habilitado*, ``web.base.url`` debe ser una URL pública con HTTPS (si no, el cobro se
    bloquea). En *Modo de prueba* el POS consulta el estado sin necesitar el webhook.
 
+Cuotas
+~~~~~~
+
+El plan de cuotas sale del *cc_code* del proveedor MODO (``payment_modo``). Cada condición es el código del
+adquirente más el costo: ``CSI`` (el comercio absorbe el costo) o ``CCI`` (lo absorbe el comprador). Por
+ejemplo ``1CSI`` (un pago), ``3CSI-6CSI`` (3 y 6 cuotas sin interés) o ``3CCI-6CCI`` (3 y 6 cuotas con
+interés). Los planes habilitados dependen de lo que MODO activó para el comercio; MODO acepta cualquier
+valor al crear el cobro, pero el comprador solo verá las cuotas que existan para su tarjeta.
+
+Con planes ``CCI`` el comprador paga un monto mayor al de la venta: el POS acepta montos iguales o
+mayores. Sin interés exige el monto exacto.
+
+Monto mínimo
+~~~~~~~~~~~~~
+
+Cada gateway tiene un mínimo para crear cobros (por ejemplo, Getnet $400 y Decidir $30); por debajo MODO
+rechaza el pedido. Con cuotas, algunos gateways exigen un mínimo por cuota.
+
 Uso
 ===
 
@@ -63,8 +81,42 @@ Uso
 #. El POS detecta la aprobación y cierra el cobro. Si el pago se rechaza, se cancela o pasan 5 minutos,
    la línea queda para reintentar.
 
-Pendientes / limitaciones conocidas
-===================================
+Pruebas en Sandbox
+~~~~~~~~~~~~~~~~~~
+
+Las tarjetas de prueba se asocian en la app *MODO Stage* (Android); después de agregarlas hay que cerrar y
+abrir la app, y el código de seguridad (123) se ingresa al pagar. Vencimiento 01/31.
+
+* Getnet: Visa 4123 2201 0000 7630, Visa 4784 0249 0447 0899, Mastercard 5308 4183 3041 0236.
+* Decidir: Visa crédito 4507 9900 0000 1026, Mastercard crédito 5505 6841 6996 5290.
+* Fiserv: Mastercard 5165 8500 0000 0008, Visa 4704 5500 0000 0005.
+
+Cada comercio se enruta a un solo gateway: una tarjeta de otro gateway se rechaza (por ejemplo, "Bin not
+found"). Para forzar un rechazo se usan montos con centavos entre 25,55 y 25,74 (por ejemplo, 25,64 es
+fondos insuficientes).
+
+Problemas conocidos
+===================
+
+* El POS no verifica el monto mínimo del gateway: por debajo del mínimo MODO rechaza la creación del cobro y
+  se muestra el error.
+* El webhook solo funciona con una URL pública; en local o en pruebas el POS consulta el estado cada 4
+  segundos.
+* En planes ``CCI`` la línea de pago queda por el monto de la venta, aunque el comprador haya pagado intereses.
+
+Seguridad
+~~~~~~~~~
+
+* Los montos y ids que llegan del navegador se validan (número finito mayor a cero, texto de largo acotado)
+  antes de llamar a MODO.
+* Solo los usuarios del POS pueden crear, consultar o cancelar cobros, y el método de pago debe pertenecer a
+  una sesión abierta del punto de venta indicado.
+* El webhook no confía en su cuerpo: verifica la firma JWS y el resultado se lee siempre de MODO
+  (``/data``). Un cobro cancelado o ya resuelto no cambia de estado.
+* Los cajeros solo pueden leer los cobros (``pos.modo.request``) y no ven las credenciales del proveedor.
+
+Pendientes
+==========
 
 * Devolución de pagos desde el POS (``/refund`` de MODO).
 * Confirmar con MODO que el API esté habilitado para cobro presencial y si existe un endpoint para cancelar
@@ -85,6 +137,7 @@ Autores
 ~~~~~~~
 
 * Francisco Sulé
+* Plugberry
 
 Colaboradores
 ~~~~~~~~~~~~~
