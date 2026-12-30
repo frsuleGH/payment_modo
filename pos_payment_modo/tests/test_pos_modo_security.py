@@ -25,6 +25,7 @@ class TestPosModoSecurity(TestPointOfSaleHttpCommon):
                 "state": "test",
                 "modo_username": "user",
                 "modo_password": "pass",
+                "modo_merchant_name": "Tienda",
                 "modo_processor_code": "P1019",
                 "modo_cc_code_preset": "1CSI",
             }
