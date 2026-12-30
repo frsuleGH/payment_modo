@@ -18,6 +18,15 @@ class TestPosModoSecurity(TestPointOfSaleHttpCommon):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
+        # The tests cause these warnings on purpose, and runbot fails on any warning.
+        cls.enterClassContext(
+            mute_logger(
+                "odoo.addons.payment_modo.models.payment_provider",
+                "odoo.addons.pos_payment_modo.controllers.main",
+                "odoo.addons.pos_payment_modo.models.pos_modo_request",
+                "odoo.addons.pos_payment_modo.models.pos_payment_method",
+            )
+        )
         cls.env.user.sudo().write({"group_ids": [Command.link(cls.env.ref("point_of_sale.group_pos_manager").id)]})
         cls.provider = cls.env.ref("payment_modo.payment_provider_modo").sudo()
         cls.provider.write(
