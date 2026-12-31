@@ -34,10 +34,10 @@ Configuración del proveedor
 Credenciales de prueba
 ~~~~~~~~~~~~~~~~~~~~~~
 
-MODO publica credenciales genéricas de preproducción en su documentación (usuario
-``PLAYDIGITAL SA-318979-preprod``). Processor codes: Decidir ``P1019``, IPG ``P1097``,
-Getnet ``P1240``, Line ``P1020``. Como son compartidas por todos los integradores,
-el módulo prefija el ``external_intention_id`` con un identificador de la base de datos
+Las credenciales de preproducción las entrega MODO y no son las mismas que las de
+producción. Processor codes: Decidir ``P1019``, IPG ``P1097``, Getnet ``P1240``,
+Line ``P1020``. Como varias bases de datos pueden usar las mismas credenciales, el
+módulo prefija el ``external_intention_id`` con un identificador de la base de datos
 para evitar colisiones.
 
 Webhook
